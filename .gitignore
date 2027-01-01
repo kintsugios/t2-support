@@ -1,0 +1,11 @@
+build/
+touchbar/debian/.debhelper/
+touchbar/debian/files
+touchbar/debian/debhelper-build-stamp
+touchbar/debian/kintsugios-t2-touchbar/
+touchbar/debian/*.substvars
+touchbar/debian/*.debhelper
+*.deb
+*.buildinfo
+*.changes
+touchbar/debian/*.debhelper.log

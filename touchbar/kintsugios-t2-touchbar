@@ -1,0 +1,41 @@
+#!/bin/sh
+# Connects the Touch Bar display of T2 Macs to its driver again when the
+# first attempt at boot came too early. See README.md.
+set -u
+
+SYSFS=${SYSFS:-/sys}
+ATTEMPTS=${ATTEMPTS:-12}
+DELAY=${DELAY:-3}
+DRIVER=$SYSFS/bus/usb/drivers/appletbdrm
+
+# The display interface (class 10, audio/video) of the device 05ac:8302. It
+# exists only in USB configuration 2, which tiny-dfr's udev rule selects.
+find_interface() {
+  for class in "$SYSFS"/bus/usb/devices/*:*/bInterfaceClass; do
+    [ -r "$class" ] && [ "$(cat "$class")" = 10 ] || continue
+    interface=${class%/bInterfaceClass}
+    device=$SYSFS/bus/usb/devices/$(basename "${interface%%:*}")
+    [ "$(cat "$device/idVendor" 2>/dev/null)" = 05ac ] || continue
+    [ "$(cat "$device/idProduct" 2>/dev/null)" = 8302 ] || continue
+    echo "$interface"
+    return 0
+  done
+  return 1
+}
+
+attempt=0
+while :; do
+  if interface=$(find_interface) && [ -e "$interface/driver" ]; then
+    echo "Touch Bar display connected after $attempt attempts"
+    exit 0
+  fi
+  [ "$attempt" -lt "$ATTEMPTS" ] || break
+  attempt=$((attempt + 1))
+  sleep "$DELAY"
+  if interface=$(find_interface) && [ ! -e "$interface/driver" ] && [ -w "$DRIVER/bind" ]; then
+    # Fails with an I/O or timeout error while the Touch Bar isn't ready yet
+    (basename "$interface" >"$DRIVER/bind") 2>/dev/null || true
+  fi
+done
+echo "The Touch Bar display did not answer after $ATTEMPTS attempts" >&2
+exit 1

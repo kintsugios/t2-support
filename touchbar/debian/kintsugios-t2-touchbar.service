@@ -1,0 +1,14 @@
+[Unit]
+Description=Connect the Touch Bar display of T2 Macs to its driver
+# No [Install]: the udev rule starts it
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kintsugios-t2-touchbar
+# tiny-dfr gives up waiting for the display after 90 seconds
+ExecStartPost=-/usr/bin/systemctl --no-block start tiny-dfr.service
+TimeoutStartSec=120
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

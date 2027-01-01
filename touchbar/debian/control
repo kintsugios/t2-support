@@ -1,0 +1,15 @@
+Source: kintsugios-t2-touchbar
+Section: utils
+Priority: optional
+Maintainer: Christian Manivong <13945902+chrismanivong@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: kintsugios-t2-touchbar
+Architecture: all
+Depends: ${misc:Depends}, tiny-dfr
+Description: makes the Touch Bar of T2 Macs start reliably
+ At boot the driver of the Touch Bar display can ask the T2 chip before it is
+ ready. The attempt then times out and the Touch Bar stays dark. This package
+ connects display and driver again until it works.

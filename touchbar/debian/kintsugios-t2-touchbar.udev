@@ -1,0 +1,2 @@
+# Sorts after tiny-dfr's rule, which sets SYSTEMD_WANTS instead of adding to it
+ACTION=="add", SUBSYSTEM=="input", ATTR{name}=="Apple Inc. Touch Bar Display Touchpad", TAG+="systemd", ENV{SYSTEMD_WANTS}+="kintsugios-t2-touchbar.service"
