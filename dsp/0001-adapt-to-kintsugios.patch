@@ -1,8 +1,15 @@
 diff --git a/dsp/packaging/debian/changelog b/dsp/packaging/debian/changelog
-index f4dbd84..ce319a5 100644
+index f4dbd84..54d4a23 100644
 --- a/dsp/packaging/debian/changelog
 +++ b/dsp/packaging/debian/changelog
-@@ -1,3 +1,18 @@
+@@ -1,3 +1,25 @@
++t2-dsp (0.1.0-1kintsugios3) resolute; urgency=medium
++
++  * Show the speakers once, with the name macOS gives them, and hide the
++    unprocessed output.
++
++ -- Christian Manivong <13945902+chrismanivong@users.noreply.github.com>  Fri, 01 Jan 2027 12:40:00 +0100
++
 +t2-dsp (0.1.0-1kintsugios2) resolute; urgency=medium
 +
 +  * Keep USB outputs such as docks as the default ahead of the speakers.
@@ -42,10 +49,10 @@ index 27bca44..d04e6a6 100644
 + (https://github.com/kaiT2en/KaiT2en-Fedora): also matches the audio driver of
 + the t2linux kernel, t2bce_audio.
 diff --git a/dsp/tests/test_packaging.py b/dsp/tests/test_packaging.py
-index 6b506b5..eef9e9d 100644
+index 6b506b5..ac73002 100644
 --- a/dsp/tests/test_packaging.py
 +++ b/dsp/tests/test_packaging.py
-@@ -39,7 +39,7 @@ class PackagingTests(unittest.TestCase):
+@@ -39,14 +39,14 @@ class PackagingTests(unittest.TestCase):
          self.assertNotIn("pci", rules)
          self.assertIn('ACTION=="add",', rules)
          self.assertNotIn('add|change', rules)
@@ -54,15 +61,24 @@ index 6b506b5..eef9e9d 100644
          for model, profile in builder.models().items():
              self.assertLessEqual(len(f"t2-{profile}"), 15)
              self.assertIn(f'RESULT=="{model}", ATTR{{id}}="t2-{profile}"', rules)
-@@ -54,6 +54,7 @@ class PackagingTests(unittest.TestCase):
+             self.assertTrue((self.output / "profiles" / profile / "README.md").is_file())
+ 
+     def test_graph_processing_unchanged(self):
+-        for profile in builder.models().values():
++        for product, profile in builder.models().items():
+             for source in (SOURCE / "profiles" / profile).glob("*.json"):
+                 expected = builder.relocate(json.loads(source.read_text()), profile, "/usr/share")
+                 props = "playback.props" if source.name == "graph.json" else "capture.props"
+@@ -54,6 +54,8 @@ class PackagingTests(unittest.TestCase):
                      if source.name == "graph.json" else builder.mic_name(profile))
                  if source.name == "graph.json":
                      expected[props]["node.dont-move"] = True
 +                    expected["capture.props"]["priority.session"] = 1050
++                    expected["capture.props"]["node.description"] = builder.speaker_name(product)
                  actual = json.loads((self.output / "profiles" / profile / source.name).read_text())
                  self.assertEqual(expected, actual)
                  for asset in (SOURCE / "profiles" / profile).glob("*.wav"):
-@@ -94,8 +95,8 @@ class PackagingTests(unittest.TestCase):
+@@ -94,8 +96,8 @@ class PackagingTests(unittest.TestCase):
  
      def test_headphones_outrank_speaker_dsp_for_automatic_selection(self):
          for profile in builder.models().values():
@@ -74,10 +90,26 @@ index 6b506b5..eef9e9d 100644
          for rule in self.conf["monitor.alsa.rules"]:
              if rule.get("actions", {}).get("update-props", {}).get("priority.session") == 1500:
 diff --git a/dsp/tools/build.py b/dsp/tools/build.py
-index a801ad1..0270362 100644
+index a801ad1..f17727b 100644
 --- a/dsp/tools/build.py
 +++ b/dsp/tools/build.py
-@@ -49,7 +49,7 @@ def build(output, datadir):
+@@ -42,6 +42,15 @@ def write_json(path, value):
+     path.write_text(json.dumps(value, indent=4) + "\n")
+ 
+ 
++def speaker_name(product):
++    """The name macOS gives the speakers, such as "MacBook Pro Speakers"."""
++    for prefix, name in (("MacBookPro", "MacBook Pro"), ("MacBookAir", "MacBook Air"),
++                         ("iMacPro", "iMac Pro"), ("iMac", "iMac")):
++        if product.startswith(prefix):
++            return f"{name} Speakers"
++    return "Internal Speakers"
++
++
+ def build(output, datadir):
+     monitor = []
+     # Match the driver ancestry, not a PCI address or bus topology. Use short
+@@ -49,7 +58,7 @@ def build(output, datadir):
      udev = [
          "# SPDX-License-Identifier: GPL-3.0-or-later",
          "# Based on sharpenedblade's PR #63. Generated from config/models.json.",
@@ -86,17 +118,40 @@ index a801ad1..0270362 100644
          'GOTO="t2_dsp_end"',
          'LABEL="t2_dsp_model"',
          'PROGRAM!="/usr/bin/cat /sys/class/dmi/id/product_name", GOTO="t2_dsp_end"',
-@@ -75,6 +75,9 @@ def build(output, datadir):
+@@ -75,6 +84,32 @@ def build(output, datadir):
              graph = relocate(json.loads(path.read_text()), profile, datadir)
              graph[props]["target.object"] = target
              if stream == "playback":
 +                # KintsugiOS: above the raw speakers (1000), but below USB
 +                # outputs (about 1109), so that a dock keeps the sound.
 +                graph["capture.props"]["priority.session"] = 1050
++                graph["capture.props"]["node.description"] = speaker_name(product)
++                # KintsugiOS: show one output for the speakers. Without the
++                # split position WirePlumber creates the hardware node
++                # itself, under the name the filter expects, and no visible
++                # unprocessed sink in front of it.
++                monitor.append({
++                    "matches": [{
++                        "alsa.id": card_id,
++                        "api.alsa.pcm.stream": "playback",
++                        "device.profile.name": "HiFi: Speaker: sink",
++                    }],
++                    "actions": {"update-props": {
++                        "node.name": target,
++                        "media.class": "Audio/Sink/Internal",
++                        "api.alsa.split.position": None,
++                        "api.alsa.use-chmap": False,
++                        # The filter has the volume. A second, hidden one
++                        # here would only make the speakers quieter.
++                        "channelmix.lock-volumes": True,
++                        "audio.channels": len(graph[props]["audio.position"]),
++                        "audio.position": graph[props]["audio.position"],
++                    }},
++                })
                  # This is the DSP filter's internal stream, not an application
                  # stream. WirePlumber's follow-default-target policy must move
                  # clients between the DSP sink and headphones without moving
-@@ -106,7 +109,7 @@ def build(output, datadir):
+@@ -106,7 +141,7 @@ def build(output, datadir):
          "actions": {"update-props": {
              "audio.allowed-rates": [96000, 88200, 48000, 44100]}},
      })
@@ -105,3 +160,28 @@ index a801ad1..0270362 100644
      # PCM as a separate node, but let it win automatic default selection while
      # its jack-backed UCM route is available.
      monitor.append({
+diff --git a/packaging/lifecycle/kait2en-lifecycle.py b/packaging/lifecycle/kait2en-lifecycle.py
+index 831bc11..93baef5 100644
+--- a/packaging/lifecycle/kait2en-lifecycle.py
++++ b/packaging/lifecycle/kait2en-lifecycle.py
+@@ -12,6 +12,7 @@ import hashlib
+ import json
+ import os
+ from pathlib import Path
++import re
+ import shutil
+ import subprocess
+ import tempfile
+@@ -320,6 +321,12 @@ class Lifecycle:
+         name = "/etc/pipewire/pipewire.conf.d/51-t2-dsp.conf"
+         target = self.path(name)
+         data = source.read_bytes()
++        # KintsugiOS: PipeWire can't translate the name of the speakers
++        # (the file is a symlink on current Ubuntu versions, and only read).
++        locale = (self.path("/etc/default/locale") if self.root
++                  else Path("/etc/default/locale"))
++        if locale.is_file() and re.search(r'^LANG="?de', locale.read_text(), re.M):
++            data = re.sub(rb'"((?:MacBook|iMac)[A-Za-z ]*) Speakers"', rb'"\1-Lautsprecher"', data)
+         if target.exists():
+             current = target.read_bytes()
+             previous = self.state["created"].get(name)

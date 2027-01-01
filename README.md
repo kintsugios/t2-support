@@ -26,6 +26,8 @@ Build: `cd touchbar && dpkg-buildpackage -us -uc -b`
 The result is a modified version, based on KAIT2EN, and not made or endorsed by that project.
 
 - The udev rule also matches `t2bce_audio`, the audio driver of the t2linux kernel.
+- The speakers show up once, with the name macOS gives them. The unprocessed output is hidden; its volume is
+  locked, since nobody could see or change it.
 - The speakers rank below USB outputs, so a dock stays the default.
 - `libspa-0.2-modules-extra` is a dependency. Without it PipeWire does not start with these profiles.
 
