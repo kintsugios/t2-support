@@ -8,8 +8,8 @@ Rules-Requires-Root: no
 
 Package: kintsugios-t2-touchbar
 Architecture: all
-Depends: ${misc:Depends}, tiny-dfr
+Depends: ${misc:Depends}, tiny-dfr, usbutils
 Description: makes the Touch Bar of T2 Macs start reliably
- At boot the driver of the Touch Bar display can ask the T2 chip before it is
- ready. The attempt then times out and the Touch Bar stays dark. This package
- connects display and driver again until it works.
+ At boot the first request to the Touch Bar display can time out. After that it
+ answers only once its USB device was reset, and the Touch Bar stays dark. This
+ package resets it and connects display and driver again.
