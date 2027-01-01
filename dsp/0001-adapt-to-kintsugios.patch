@@ -1,8 +1,15 @@
 diff --git a/dsp/packaging/debian/changelog b/dsp/packaging/debian/changelog
-index f4dbd84..b3c619e 100644
+index f4dbd84..b247cd4 100644
 --- a/dsp/packaging/debian/changelog
 +++ b/dsp/packaging/debian/changelog
-@@ -1,3 +1,32 @@
+@@ -1,3 +1,39 @@
++kintsugios-t2-dsp (0.1.0-1kintsugios5) resolute; urgency=medium
++
++  * Package name of its own: the repository of the T2 kernel has a t2-dsp too,
++    with a higher version and without support for that kernel's audio driver.
++
++ -- Christian Manivong <13945902+chrismanivong@users.noreply.github.com>  Fri, 01 Jan 2027 13:30:00 +0100
++
 +t2-dsp (0.1.0-1kintsugios4) resolute; urgency=medium
 +
 +  * Choose the profile at boot, so that the package can be part of an image,
@@ -36,15 +43,29 @@ index f4dbd84..b3c619e 100644
  
    * Package host-side DSP independently with udev/WirePlumber model selection.
 diff --git a/dsp/packaging/debian/control b/dsp/packaging/debian/control
-index 27bca44..d04e6a6 100644
+index 27bca44..91ea222 100644
 --- a/dsp/packaging/debian/control
 +++ b/dsp/packaging/debian/control
-@@ -9,9 +9,13 @@ Homepage: https://github.com/kaiT2en/KaiT2en-Fedora
+@@ -1,17 +1,24 @@
+-Source: t2-dsp
++Source: kintsugios-t2-dsp
+ Section: sound
+ Priority: optional
+-Maintainer: KaiT2en maintainers <andre.eikmeyer@kait2en.org>
++Maintainer: Christian Manivong <13945902+chrismanivong@users.noreply.github.com>
+ Build-Depends: debhelper-compat (= 13), python3
+ Standards-Version: 4.7.0
+ Rules-Requires-Root: no
+ Homepage: https://github.com/kaiT2en/KaiT2en-Fedora
  
- Package: t2-dsp
+-Package: t2-dsp
++Package: kintsugios-t2-dsp
  Architecture: all
 -Depends: ${misc:Depends}, pipewire, pipewire-pulse, wireplumber (>= 0.5.8), libspa-0.2-modules, bankstown-lv2, lsp-plugins-lv2, udev, bash, coreutils, grep, python3
 -Recommends: libpipewire-0.3-modules-extra, libspa-0.2-modules-extra
++Provides: t2-dsp
++Conflicts: t2-dsp
++Replaces: t2-dsp
 +Depends: ${misc:Depends}, pipewire, pipewire-pulse, wireplumber (>= 0.5.8), libspa-0.2-modules, libspa-0.2-modules-extra, bankstown-lv2, lsp-plugins-lv2, udev, bash, coreutils, grep, python3
 +Recommends: libpipewire-0.3-modules-extra
  Description: Model-specific host-side audio DSP for Apple T2 Macs
@@ -55,11 +76,11 @@ index 27bca44..d04e6a6 100644
 + Modified for KintsugiOS, based on KAIT2EN
 + (https://github.com/kaiT2en/KaiT2en-Fedora): also matches the audio driver of
 + the t2linux kernel, t2bce_audio.
-diff --git a/dsp/packaging/debian/t2-dsp.service b/dsp/packaging/debian/t2-dsp.service
+diff --git a/dsp/packaging/debian/kintsugios-t2-dsp.service b/dsp/packaging/debian/kintsugios-t2-dsp.service
 new file mode 100644
 index 0000000..50dc77c
 --- /dev/null
-+++ b/dsp/packaging/debian/t2-dsp.service
++++ b/dsp/packaging/debian/kintsugios-t2-dsp.service
 @@ -0,0 +1,15 @@
 +# Added by KintsugiOS: the package is part of an image for all computers, so the
 +# profile is chosen on the computer itself.
@@ -76,6 +97,18 @@ index 0000000..50dc77c
 +
 +[Install]
 +WantedBy=multi-user.target
+diff --git a/dsp/packaging/debian/rules b/dsp/packaging/debian/rules
+index 0fae1f1..362541d 100755
+--- a/dsp/packaging/debian/rules
++++ b/dsp/packaging/debian/rules
+@@ -9,6 +9,6 @@ override_dh_auto_build:
+ override_dh_auto_test:
+ 	$(MAKE) -C dsp test
+ override_dh_auto_install:
+-	$(MAKE) -C dsp install PREFIX=/usr DESTDIR=$(CURDIR)/debian/t2-dsp
++	$(MAKE) -C dsp install PREFIX=/usr DESTDIR=$(CURDIR)/debian/kintsugios-t2-dsp
+ override_dh_auto_clean:
+ 	$(MAKE) -C dsp clean
 diff --git a/dsp/tests/test_packaging.py b/dsp/tests/test_packaging.py
 index 6b506b5..ab58b6e 100644
 --- a/dsp/tests/test_packaging.py

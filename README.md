@@ -5,7 +5,7 @@ Packages that make the hardware of Macs with a T2 chip work better in KintsugiOS
 | Folder | Package | What it does |
 |---|---|---|
 | `touchbar/` | `kintsugios-t2-touchbar` | Resets the Touch Bar and connects its display again when the first attempt at boot times out |
-| `dsp/` | `t2-dsp` | Speaker and microphone profiles of KAIT2EN, adapted to the t2linux kernel |
+| `dsp/` | `kintsugios-t2-dsp` | Speaker and microphone profiles of KAIT2EN, adapted to the t2linux kernel |
 
 ## Touch Bar
 
@@ -23,6 +23,8 @@ handles this itself.
 [KaiT2en-Fedora](https://github.com/kaiT2en/KaiT2en-Fedora), applies the patches in `dsp/` and builds the package.
 The result is a modified version, based on KAIT2EN, and not made or endorsed by that project.
 
+- The package has a name of its own. The repository of the T2 kernel has a `t2-dsp` too, which looks for another
+  audio driver and so does nothing with that kernel.
 - The udev rule also matches `t2bce_audio`, the audio driver of the t2linux kernel.
 - A service chooses the profile at boot, since KintsugiOS is one image for all computers. Without a matching
   Mac nothing is active.
@@ -41,4 +43,4 @@ the `LICENSING.md` of that repository, which the package contains.
 
 ## License
 
-BSD-3-Clause, except `dsp/*.patch` and the package `t2-dsp`, which are GPL-3.0-or-later like the code they change.
+BSD-3-Clause, except `dsp/*.patch` and the package `kintsugios-t2-dsp`, which are GPL-3.0-or-later like the code they change.
