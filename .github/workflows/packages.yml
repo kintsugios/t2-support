@@ -1,0 +1,63 @@
+name: Packages
+
+# Builds the packages on GitHub's machines and puts them in the release
+# "packages", always the newest state. They are signed and published in
+# https://kintsugios.github.io/apt elsewhere: the signing key is not here.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source
+      - uses: actions/checkout@v4
+        with:
+          repository: kintsugios/apt
+          path: apt
+      - name: Build
+        run: |
+          apt/build-package.sh source packages
+          cd packages && sha256sum ./*.deb >SHA256SUMS && cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: packages
+          retention-days: 7
+
+  release:
+    if: github.event_name != 'pull_request' && github.ref_name == 'main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: packages
+      # One archive: GitHub changes the "~" in the names of single files
+      - name: Replace the release
+        run: |
+          tar -C packages -cf packages.tar .
+          gh release view packages >/dev/null 2>&1 \
+            || gh release create packages --prerelease --title "Newest packages" --notes "Built from the newest commit. Install them from https://kintsugios.github.io/apt instead."
+          gh release upload packages packages.tar --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

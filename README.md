@@ -17,8 +17,6 @@ which is why the Touch Bar can come back after waking up. A udev rule starts a s
 until the display answers, at most 12 times, and then starts `tiny-dfr`. Remove the package once the driver
 handles this itself.
 
-Build: `cd touchbar && dpkg-buildpackage -us -uc -b`
-
 ## Audio profiles
 
 `dsp/build.sh <output directory>` fetches a fixed commit of
@@ -26,6 +24,8 @@ Build: `cd touchbar && dpkg-buildpackage -us -uc -b`
 The result is a modified version, based on KAIT2EN, and not made or endorsed by that project.
 
 - The udev rule also matches `t2bce_audio`, the audio driver of the t2linux kernel.
+- A service chooses the profile at boot, since KintsugiOS is one image for all computers. Without a matching
+  Mac nothing is active.
 - The speakers show up once, with the name macOS gives them. The unprocessed output is hidden; its volume is
   locked, since nobody could see or change it.
 - The speakers rank below USB outputs, so a dock stays the default.
@@ -33,3 +33,12 @@ The result is a modified version, based on KAIT2EN, and not made or endorsed by 
 
 The profiles are Copyright (C) 2026 André Eikmeyer, KAIT2EN, GPL-3.0-or-later with the additional terms in
 the `LICENSING.md` of that repository, which the package contains.
+
+## Build
+
+`tools/build-deb.sh <output directory>` builds both packages on Ubuntu 26.04. The newest ones are in the release
+"packages".
+
+## License
+
+BSD-3-Clause, except `dsp/*.patch` and the package `t2-dsp`, which are GPL-3.0-or-later like the code they change.

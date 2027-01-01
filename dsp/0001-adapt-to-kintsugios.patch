@@ -1,8 +1,15 @@
 diff --git a/dsp/packaging/debian/changelog b/dsp/packaging/debian/changelog
-index f4dbd84..54d4a23 100644
+index f4dbd84..b3c619e 100644
 --- a/dsp/packaging/debian/changelog
 +++ b/dsp/packaging/debian/changelog
-@@ -1,3 +1,25 @@
+@@ -1,3 +1,32 @@
++t2-dsp (0.1.0-1kintsugios4) resolute; urgency=medium
++
++  * Choose the profile at boot, so that the package can be part of an image,
++    and remove it on computers that have none.
++
++ -- Christian Manivong <13945902+chrismanivong@users.noreply.github.com>  Fri, 01 Jan 2027 13:00:00 +0100
++
 +t2-dsp (0.1.0-1kintsugios3) resolute; urgency=medium
 +
 +  * Show the speakers once, with the name macOS gives them, and hide the
@@ -48,8 +55,29 @@ index 27bca44..d04e6a6 100644
 + Modified for KintsugiOS, based on KAIT2EN
 + (https://github.com/kaiT2en/KaiT2en-Fedora): also matches the audio driver of
 + the t2linux kernel, t2bce_audio.
+diff --git a/dsp/packaging/debian/t2-dsp.service b/dsp/packaging/debian/t2-dsp.service
+new file mode 100644
+index 0000000..50dc77c
+--- /dev/null
++++ b/dsp/packaging/debian/t2-dsp.service
+@@ -0,0 +1,15 @@
++# Added by KintsugiOS: the package is part of an image for all computers, so the
++# profile is chosen on the computer itself.
++[Unit]
++Description=Choose the audio profile for this Mac
++After=local-fs.target
++Before=systemd-user-sessions.service display-manager.service
++
++[Service]
++Type=oneshot
++# Only on Macs, and elsewhere if a profile is left to be removed
++ExecCondition=/bin/sh -c 'grep -qE "^(MacBook|iMac)" /sys/class/dmi/id/product_name || [ -e /etc/pipewire/pipewire.conf.d/51-t2-dsp.conf ]'
++ExecStart=/usr/libexec/t2-dsp/package-actions configure
++
++[Install]
++WantedBy=multi-user.target
 diff --git a/dsp/tests/test_packaging.py b/dsp/tests/test_packaging.py
-index 6b506b5..ac73002 100644
+index 6b506b5..ab58b6e 100644
 --- a/dsp/tests/test_packaging.py
 +++ b/dsp/tests/test_packaging.py
 @@ -39,14 +39,14 @@ class PackagingTests(unittest.TestCase):
@@ -89,6 +117,38 @@ index 6b506b5..ac73002 100644
          matches = []
          for rule in self.conf["monitor.alsa.rules"]:
              if rule.get("actions", {}).get("update-props", {}).get("priority.session") == 1500:
+@@ -147,6 +149,31 @@ class PackagingTests(unittest.TestCase):
+         self.assertEqual(target.read_text(), "administrator override\n")
+         self.assertIn("modified local PipeWire DSP configuration preserved", result.stdout)
+ 
++    def test_disk_moved_to_a_computer_without_profile(self):
++        dmi = self.root / "sys/class/dmi/id/product_name"
++        target = self.root / "etc/pipewire/pipewire.conf.d/51-t2-dsp.conf"
++        before = dmi.read_text()
++        self.migrate()
++        self.assertTrue(target.exists())
++        dmi.write_text("Standard PC\n")
++        result = self.migrate()
++        self.assertFalse(target.exists())
++        self.assertIn("completed without errors", result.stdout)
++        dmi.write_text(before)
++        self.migrate()
++        self.assertTrue(target.exists())
++
++    def test_speaker_name_follows_the_system_language(self):
++        target = self.root / "etc/pipewire/pipewire.conf.d/51-t2-dsp.conf"
++        self.migrate()
++        self.assertIn('"MacBook Pro Speakers"', target.read_text())
++        locale = self.root / "etc/default/locale"
++        locale.parent.mkdir(parents=True, exist_ok=True)
++        locale.write_text("LANG=de_DE.UTF-8\n")
++        self.migrate()
++        self.assertIn('"MacBook Pro-Lautsprecher"', target.read_text())
++        self.assertNotIn('"MacBook Pro Speakers"', target.read_text())
++
+     def write_legacy(self, relative, content):
+         path = self.root / relative
+         path.parent.mkdir(parents=True, exist_ok=True)
 diff --git a/dsp/tools/build.py b/dsp/tools/build.py
 index a801ad1..f17727b 100644
 --- a/dsp/tools/build.py
@@ -161,7 +221,7 @@ index a801ad1..f17727b 100644
      # its jack-backed UCM route is available.
      monitor.append({
 diff --git a/packaging/lifecycle/kait2en-lifecycle.py b/packaging/lifecycle/kait2en-lifecycle.py
-index 831bc11..93baef5 100644
+index 831bc11..749c312 100644
 --- a/packaging/lifecycle/kait2en-lifecycle.py
 +++ b/packaging/lifecycle/kait2en-lifecycle.py
 @@ -12,6 +12,7 @@ import hashlib
@@ -172,8 +232,24 @@ index 831bc11..93baef5 100644
  import shutil
  import subprocess
  import tempfile
-@@ -320,6 +321,12 @@ class Lifecycle:
-         name = "/etc/pipewire/pipewire.conf.d/51-t2-dsp.conf"
+@@ -311,15 +312,26 @@ class Lifecycle:
+             raise ValueError("cannot select PipeWire DSP graph: model data or DMI product name missing")
+         model = dmi_path.read_text().strip()
+         profile = json.loads(models_path.read_text()).get(model)
++        name = "/etc/pipewire/pipewire.conf.d/51-t2-dsp.conf"
+         if not profile:
+-            raise ValueError(f"unsupported DMI product for PipeWire DSP graph: {model or '<empty>'}")
++            # KintsugiOS: one image for all computers, and its disk may move to
++            # another one. Without a profile nothing of ours may stay active.
++            if name in self.state["created"]:
++                self.remove_owned(name, self.state["created"][name])
++            print(f"[t2-dsp] no profile for {model or 'this computer'}")
++            return
+         source = self.path(f"/usr/share/t2-dsp/pipewire/{profile}.conf")
+         if not source.is_file():
+             raise ValueError(f"PipeWire DSP graph configuration missing for {model}: {source}")
+ 
+-        name = "/etc/pipewire/pipewire.conf.d/51-t2-dsp.conf"
          target = self.path(name)
          data = source.read_bytes()
 +        # KintsugiOS: PipeWire can't translate the name of the speakers
